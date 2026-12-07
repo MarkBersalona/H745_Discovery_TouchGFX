@@ -542,7 +542,7 @@ const char* pgcZWave_CC_Names[256] =
 
     "xxxxxxxxx",
     "xxxxxxxxx",
-    "xxxxxxxxx",
+    "COMMAND_CLASS_TIME_V2",
     "xxxxxxxxx",
     "xxxxxxxxx",
     "xxxxxxxxx",
@@ -664,7 +664,7 @@ const char* pgcZWave_CC_Names[256] =
     "xxxxxxxxx",
 
     // 0xF0 - 0xFF
-    "xxxxxxxxx",
+    "COMMAND_CLASS_NON_INTEROPERABLE",
     "xxxxxxxxx",
     "xxxxxxxxx",
     "xxxxxxxxx",
@@ -988,6 +988,7 @@ int ZWave_Temporary_Key_Generate(void);
 int ZWave_Temporary_SPAN_Establish(void);
 void ZWave_Transmit_Frame(uint8_t aucCMD, uint8_t aucType, const uint8_t* paucPayload, uint8_t aucLength);
 uint8_t ZWave_XOR_Checksum(uint8_t aucInitialValue, const uint8_t *paucDataBuffer, uint8_t aucLength);
+void ZWave_Zeroize_Node_Connection(uint8_t aucDSKIndex);
 
 /* ***************************************************************************************************************************** */
 /* ***************************************************************************************************************************** */
@@ -2565,7 +2566,7 @@ void ZW_NodeMaskClearBit(uint8_t* paucMask, node_id_t auiNodeID)
 
   uint8_t lucByteIndex = (auiNodeID-256) / 8;
   uint8_t lucBitIndex  = auiNodeID % 8;
-  LOG("%s: NodeID = 0x%04X \t byte index = 0x%02X \t bit index = %d \t bit mask = 0x%02X \r\n", __FUNCTION__, auiNodeID, lucByteIndex, lucBitIndex, (uint8_t)~(1<<lucBitIndex) );
+  //LOG("%s: NodeID = 0x%04X \t byte index = 0x%02X \t bit index = %d \t bit mask = 0x%02X \r\n", __FUNCTION__, auiNodeID, lucByteIndex, lucBitIndex, (uint8_t)~(1<<lucBitIndex) );
 
   // Now that we've got a byte index and bit index, clear the specific bit in the specified byte
   paucMask[lucByteIndex] &= (uint8_t)~(1 << lucBitIndex);
@@ -2626,7 +2627,7 @@ node_id_t ZW_NodeMaskGetNextNodeIndex(node_id_t auiCurrentNodeID, uint8_t* paucM
         ltNextNodeID = 256 + (8*lucByteIndex) + lucBitIndex;
         lucNextByteIndex = lucByteIndex;
         lucNextBitIndex  = lucBitIndex;
-        LOG("%s: next    NodeID = 0x%04X \t byte index = 0x%02X \t bit index = %d \t bit mask = 0x%02X \r\n", __FUNCTION__, ltNextNodeID, lucNextByteIndex, lucNextBitIndex, (1<<lucNextBitIndex) );
+        //LOG("%s: next    NodeID = 0x%04X \t byte index = 0x%02X \t bit index = %d \t bit mask = 0x%02X \r\n", __FUNCTION__, ltNextNodeID, lucNextByteIndex, lucNextBitIndex, (1<<lucNextBitIndex) );
 
         // Break out of the for loops, we've found the next NodeID
         lucBitIndex  = 8;
@@ -2638,10 +2639,10 @@ node_id_t ZW_NodeMaskGetNextNodeIndex(node_id_t auiCurrentNodeID, uint8_t* paucM
     lucCurrentBitIndex = 0;
   }
 
-  if (0==ltNextNodeID)
-  {
-    LOG("%s: No more active nodes detected \r\n", __FUNCTION__ );
-  }
+//  if (0==ltNextNodeID)
+//  {
+//    LOG("%s: No more active nodes detected \r\n", __FUNCTION__ );
+//  }
 
   return ltNextNodeID;
 }
@@ -2663,7 +2664,7 @@ void ZW_NodeMaskSetBit(uint8_t* paucMask, node_id_t auiNodeID)
 
   uint8_t lucByteIndex = (auiNodeID-256) / 8;
   uint8_t lucBitIndex  = auiNodeID % 8;
-  LOG("%s: NodeID = 0x%04X \t byte index = 0x%02X \t bit index = %d \t bit mask = 0x%02X \r\n", __FUNCTION__, auiNodeID, lucByteIndex, lucBitIndex, (1<<lucBitIndex) );
+  //LOG("%s: NodeID = 0x%04X \t byte index = 0x%02X \t bit index = %d \t bit mask = 0x%02X \r\n", __FUNCTION__, auiNodeID, lucByteIndex, lucBitIndex, (1<<lucBitIndex) );
 
   // Now that we've got a byte index and bit index, set the specific bit in the specified byte
   paucMask[lucByteIndex] |= (1 << lucBitIndex);
@@ -4676,10 +4677,17 @@ uint8_t ZWave_DSK_IsBusy(void)
   {
     if (gtNodeConnectionList[i].TxQCount)
     {
+      //LOG("%s: DSK %d TxQCount = %d \r\n", __FUNCTION__, i, gtNodeConnectionList[i].TxQCount);
       lucIsAnyDSKBusy = TRUE;
       break;
     }
   }  // end for
+
+//  //////////////////////////////////////////////////////////////////////////////////////
+//  //// TEST MAB 2026.12.02
+//  //// An alternative: if gucSerialApiTxBusy is TRUE?
+//  lucIsAnyDSKBusy = gucSerialApiTxBusy;
+//  //////////////////////////////////////////////////////////////////////////////////////
 
 
   return lucIsAnyDSKBusy;
@@ -5102,15 +5110,7 @@ void ZWave_DSK_Zeroize(uint8_t aucDSKIndex)
     memset(gtNodeProvisioningList[aucDSKIndex].CC_list_buffer, 0x00, sizeof(gtNodeProvisioningList[aucDSKIndex].CC_list_buffer));
 
     // Zeroize the node connection list as well
-    gtNodeConnectionList[aucDSKIndex].NodeID = NODE_ID_UNAVAILABLE; // initialize NodeID to unavailable
-    memset(gtNodeConnectionList[aucDSKIndex].KeyCCM, 0x00, 16);
-    memset(gtNodeConnectionList[aucDSKIndex].PersonalizationString, 0x00, 32);
-    memset(gtNodeConnectionList[aucDSKIndex].KeyMPAN, 0x00, 16);
-    memset(gtNodeConnectionList[aucDSKIndex].TxQ, 0x00, sizeof(txq_item_t)*NODE_TXQ_DEPTH);
-    gtNodeConnectionList[aucDSKIndex].isResendAllowed = FALSE;
-    gtNodeConnectionList[aucDSKIndex].isResendRequested = FALSE;
-    gtNodeConnectionList[aucDSKIndex].isAwake = FALSE;
-
+    ZWave_Zeroize_Node_Connection(aucDSKIndex);
   }
   else
   {
@@ -7436,6 +7436,7 @@ void ZWave_RSQ_CMD_13_ZW_Send_Data(void)
     {
       //LOG("%s: - No further data are expected\r\n", __FUNCTION__);
       gucSerialApiTxBusy = FALSE;
+      LOG("%s: gucSerialApiTxBusy is FALSE ( Handle the RESPONSE with single return value)\r\n", __FUNCTION__);
     }
   }
   else
@@ -7449,6 +7450,7 @@ void ZWave_RSQ_CMD_13_ZW_Send_Data(void)
     if (lucSessionID == gucTxQInFlightSessionID)
     {
       gucSerialApiTxBusy = FALSE;
+      LOG("%s: gucSerialApiTxBusy is FALSE (Handle the REQUEST with assorted data)\r\n", __FUNCTION__);
       ZWave_TxQ_On_TxDone(gucTxQInFlightDSK, lucTxStatus);
     }
   }
@@ -7863,6 +7865,7 @@ void ZWave_REQ_CMD_49_ZW_Application_Update(void)
   static uint8_t lucBasicDeviceType;
   static uint8_t lucGenericDeviceType;
   static uint8_t lucSpecificDeviceType;
+  static uint16_t luiMessageQueueBuffer;
 
   lucEvent = ZWaveSerialFrame->payload[0];
   LOG("%s: Event                = 0x%02X\r\n", __FUNCTION__, lucEvent);
@@ -7955,6 +7958,9 @@ void ZWave_REQ_CMD_49_ZW_Application_Update(void)
         gtNodeProvisioningList[lucCandidateDSKIndex].status = SMARTSTART_DETECTED;
         gucProcessingDSK = lucCandidateDSKIndex;
         gucBootstrapDSK  = lucCandidateDSKIndex;
+        // Display RTC in debug output
+        luiMessageQueueBuffer = msgid_MAIN_DISPLAY_RTC;
+        osMessageQueuePut(MainQueueHandle, &luiMessageQueueBuffer, 0, 1);
       }
     }
     LOG("%s: Basic device type    = 0x%02X\r\n", __FUNCTION__, lucBasicDeviceType);
@@ -8595,6 +8601,7 @@ void ZWave_RES_CMD_A9_ZW_Send_Data_Bridge(void)
     {
       LOG("%s: - No further data are expected\r\n", __FUNCTION__);
       gucSerialApiTxBusy = FALSE;
+      LOG("%s: gucSerialApiTxBusy is FALSE (Handle the RESPONSE with single return value)\r\n", __FUNCTION__);
     }
   }
   else
@@ -8608,6 +8615,7 @@ void ZWave_RES_CMD_A9_ZW_Send_Data_Bridge(void)
     if (lucSessionID == gucTxQInFlightSessionID)
     {
       gucSerialApiTxBusy = FALSE;
+      LOG("%s: gucSerialApiTxBusy is FALSE (Handle the REQUEST with assorted data)\r\n", __FUNCTION__);
       ZWave_TxQ_On_TxDone(gucProcessingDSK, lucTxStatus);
     }
  }
@@ -12016,6 +12024,9 @@ SmartStartState ZWave_SmartStart_StateMachine(SmartStartStateMachineCommand stat
           leSmartStartState                               = SMARTSTART_READY;
           gtNodeProvisioningList[gucProcessingDSK].status  = SMARTSTART_READY;
 
+          // Zeroize the node connection list for the DSK
+          ZWave_Zeroize_Node_Connection(gucProcessingDSK);
+
           gucProcessingDSK = DSK_UNAVAILABLE;
           guiLiveNodeCount = ZWave_DSK_Count_Live_NodeIDs();
           gucBootstrapDSK = DSK_UNAVAILABLE;
@@ -12131,6 +12142,11 @@ SmartStartState ZWave_SmartStart_StateMachine(SmartStartStateMachineCommand stat
     // ELSE IF state is REMOVED
     else if (SMARTSTART_REMOVED == leSmartStartState)
     {
+      // Zeroize active DSK
+      ZWave_DSK_Zeroize(gucProcessingDSK);
+
+      // Set state to EMPTY
+      // (already done in ZWave_DSK_Zeroize() )
     }
 
   }
@@ -12667,6 +12683,7 @@ static void ZWave_TxQ_SendHead(uint8_t aucDSKIndex)
   pltNodeConnectionEntry->TxQState = TXQ_WAIT_TX_DONE;
   pltNodeConnectionEntry->TxQTick  = HAL_GetTick();
   gucSerialApiTxBusy = TRUE;
+  LOG("%s: gucSerialApiTxBusy is TRUE \r\n", __FUNCTION__);
   gucTxQInFlightDSK = aucDSKIndex;
 
   ZWave_S2_Encapsulate_And_Send(aucDSKIndex, it->Plaintext, it->Length);
@@ -12727,6 +12744,7 @@ void ZWave_TxQ_Service(uint8_t aucDSKIndex)
         LOG("%s: *** WARNING *** DSK %d timeout, drop\r\n",  __FUNCTION__, aucDSKIndex);
         ZWave_TxQ_Pop(pltNodeConnectionEntry);
         gucSerialApiTxBusy = FALSE;
+        LOG("%s: gucSerialApiTxBusy is FALSE (timeout; drop)\r\n", __FUNCTION__);
       }
     }
     break;
@@ -12761,6 +12779,47 @@ uint8_t ZWave_XOR_Checksum(uint8_t aucInitialValue, const uint8_t *paucDataBuffe
   return lucChecksum;
 }
 // end ZWave_XOR_Checksum
+
+/** *****************************************************************************************************************************
+  * @brief  Zeroize Z-Wave node connection list entry for a given DSK
+  * @param  uint8_t  aucDSKIndex - index into node provisioning list  [0, NODE_PROVISIONING_LIST_COUNT-1]
+  * @retval None
+  */
+void ZWave_Zeroize_Node_Connection(uint8_t aucDSKIndex)
+{
+  // This is when we want to keep the node provisioning list but clear the node connection list for a DSK
+
+  if (aucDSKIndex < NODE_PROVISIONING_LIST_COUNT)
+  {
+    // Zeroize node connection list entry for specified DSK
+    gtNodeConnectionList[aucDSKIndex].NodeID = NODE_ID_UNAVAILABLE;
+    memset(gtNodeConnectionList[aucDSKIndex].KeyCCM,                0x00, sizeof(gtNodeConnectionList[aucDSKIndex].KeyCCM) );
+    memset(gtNodeConnectionList[aucDSKIndex].PersonalizationString, 0x00, sizeof(gtNodeConnectionList[aucDSKIndex].PersonalizationString) );
+    memset(gtNodeConnectionList[aucDSKIndex].KeyMPAN,               0x00, sizeof(gtNodeConnectionList[aucDSKIndex].KeyMPAN) );
+    memset(&gtNodeConnectionList[aucDSKIndex].SPAN,                 0x00, sizeof(inner_span_t) );
+    gtNodeConnectionList[aucDSKIndex].isSEIPending = FALSE;
+    gtNodeConnectionList[aucDSKIndex].GenericDeviceType  = 0;
+    gtNodeConnectionList[aucDSKIndex].SpecificDeviceType = 0;
+    memset(gtNodeConnectionList[aucDSKIndex].SensorTypes, 0x00, sizeof(gtNodeConnectionList[aucDSKIndex].SensorTypes) );
+    gtNodeConnectionList[aucDSKIndex].BatteryPollCountdown = 0;
+    // --- per-node transaction queue; TxQ[TxQHead] is the in-flight item ---
+    //memset(gtNodeConnectionList[aucDSKIndex].TxQ, 0x00, sizeof(gtNodeConnectionList[aucDSKIndex].TxQ) );
+    memset(gtNodeConnectionList[aucDSKIndex].TxQ, 0x00, sizeof(txq_item_t)*NODE_TXQ_DEPTH);
+    gtNodeConnectionList[aucDSKIndex].TxQHead  = 0;
+    gtNodeConnectionList[aucDSKIndex].TxQCount = 0;
+    gtNodeConnectionList[aucDSKIndex].TxQState = TXQ_IDLE;
+    gtNodeConnectionList[aucDSKIndex].TxQTick  = 0;
+    gtNodeConnectionList[aucDSKIndex].isResendAllowed   = FALSE;
+    gtNodeConnectionList[aucDSKIndex].isResendRequested = FALSE;
+    gtNodeConnectionList[aucDSKIndex].isAwake           = FALSE;
+    gtNodeConnectionList[aucDSKIndex].isSleepCapable    = FALSE;
+  }
+  else
+  {
+    LOG("%s: *** WARNING *** invalid DSK index %d \r\n", __FUNCTION__, aucDSKIndex);
+  }
+}
+// end ZWave_Zeroize_Node_Connection
 
 /* ***************************************************************************************************************************** */
 /* ***************************************************************************************************************************** */
@@ -13878,11 +13937,19 @@ void ZWaveTask(void *argument)
       {
         lucCountdownToUpdateNodeIDList_minutes = 5;
         lucCountdownToNodeProvisioningListStatus_minutes = 1;
+
+        // Display RTC in debug output
+        luiMessageQueueBuffer = msgid_MAIN_DISPLAY_RTC;
+        osMessageQueuePut(MainQueueHandle, &luiMessageQueueBuffer, 0, 1);
       }
 
       // Transition to CONNECTED
       if ( (SMARTSTART_CONNECTED == geSmartStartState) && (SMARTSTART_CONNECTED != leSmartStartStateOLD) )
       {
+        // Display RTC in debug output
+        luiMessageQueueBuffer = msgid_MAIN_DISPLAY_RTC;
+        osMessageQueuePut(MainQueueHandle, &luiMessageQueueBuffer, 0, 1);
+
         lulCountdownToConnectedActivity_seconds = 0; // For a newly connected end node, trigger activity immediately
         /////////////////////////////////////////////////////////////////
         //// TEST MAB 2026.10.22
@@ -14014,6 +14081,10 @@ void ZWaveTask(void *argument)
     if (gucIsEncryptedMsgReceived)
     {
       gucIsEncryptedMsgReceived = FALSE;
+
+      // Display RTC in debug output
+      luiMessageQueueBuffer = msgid_MAIN_DISPLAY_RTC;
+      osMessageQueuePut(MainQueueHandle, &luiMessageQueueBuffer, 0, 1);
 
       // Validate NodeID and associated DSK to see if decrypt should proceed
       LOG("%s: Encrypted message received; guiSourceNodeID = 0x%04X \r\n", __FUNCTION__, guiSourceNodeID);
@@ -14248,6 +14319,12 @@ void ZWaveTask(void *argument)
          !ZWave_DSK_IsProcessing()                          &&
          !ZWave_DSK_IsBusy()                                   )
     {
+      LOG("%s: lulCountdownToCheckAbandonedNodeID_seconds = %d \r\n", __FUNCTION__, lulCountdownToCheckAbandonedNodeID_seconds);
+
+      // Display RTC in debug output
+      luiMessageQueueBuffer = msgid_MAIN_DISPLAY_RTC;
+      osMessageQueuePut(MainQueueHandle, &luiMessageQueueBuffer, 0, 1);
+
       // Update the mesh node list
       #if ENABLE_ZWAVE_CONTROLLER_HOST
       ZWave_Send_REQ_CMD_02_Serial_API_Get_Init_Data();
@@ -14265,6 +14342,12 @@ void ZWaveTask(void *argument)
          !ZWave_DSK_IsProcessing()                         &&
          !ZWave_DSK_IsBusy()                                     )
     {
+      LOG("%s: lulCountdownToCheckAbandonedNodeID_seconds = %d \r\n", __FUNCTION__, lulCountdownToCheckAbandonedNodeID_seconds);
+
+      // Display RTC in debug output
+      luiMessageQueueBuffer = msgid_MAIN_DISPLAY_RTC;
+      osMessageQueuePut(MainQueueHandle, &luiMessageQueueBuffer, 0, 1);
+
       //lulCountdownToCheckAbandonedNodeID_seconds = 300 + RandomValue()%60; // 5-6 minutes
       lulCountdownToCheckAbandonedNodeID_seconds = 60 + RandomValue()%60; // 1-2 minutes
       //lulCountdownToCheckAbandonedNodeID_seconds = 30 + RandomValue()%10; // 30-40 seconds
@@ -14292,6 +14375,10 @@ void ZWaveTask(void *argument)
       lucCountdownToNodeProvisioningListStatus_minutes = ZWave_DSK_Count_Live_NodeIDs() ? NODE_PL_DISPLAY_INTERVAL_MINUTES : 60;
       //lucCountdownToNodeProvisioningListStatus_minutes = ZWave_DSK_Count_Live_NodeIDs() ? NODE_PL_DISPLAY_INTERVAL_MINUTES : 2*NODE_PL_DISPLAY_INTERVAL_MINUTES;
 
+      // Display RTC in debug output
+      luiMessageQueueBuffer = msgid_MAIN_DISPLAY_RTC;
+      osMessageQueuePut(MainQueueHandle, &luiMessageQueueBuffer, 0, 1);
+
       ZWave_Display_Node_Provisioning_List();
     }
     // END display the node provisioning list
@@ -14308,6 +14395,10 @@ void ZWaveTask(void *argument)
     if (0 == lucCountdownToUpdateNodeIDList_minutes && !ZWave_DSK_IsProcessing() && !ZWave_DSK_IsBusy())
     {
       lucCountdownToUpdateNodeIDList_minutes = NODE_PL_UPDATE_INTERVAL_MINUTES;
+
+      // Display RTC in debug output
+      luiMessageQueueBuffer = msgid_MAIN_DISPLAY_RTC;
+      osMessageQueuePut(MainQueueHandle, &luiMessageQueueBuffer, 0, 1);
 
       // Fetch latest LR node list
       ZWave_Send_REQ_CMD_DA_Serial_API_Get_LR_Nodes();
