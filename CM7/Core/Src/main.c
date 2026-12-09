@@ -934,7 +934,10 @@ void ZWave_RES_CMD_E8_Get_Radio_PTI(void);
 void ZWave_RES_CMD_XX_Unsupported(void);
 void ZWave_Rx_CC_26_Switch_Multilevel_V4(void);
 void ZWave_Rx_CC_31_Sensor_Multilevel_V11(void);
+void ZWave_Rx_CC_70_Configuration_V4(void);
+void ZWave_Rx_CC_80_Battery_V3(void);
 void ZWave_Rx_CC_84_Wake_Up_V3(void);
+void ZWave_Rx_CC_85_Association_V4(void);
 void ZWave_Rx_CC_9F_Security_2_V2(void);
 void ZWave_Rx_CC_XX_Unsupported(void);
 static uint8_t ZWave_Rx_Is_From_Bootstrap_Node(void);
@@ -6570,6 +6573,34 @@ void ZWave_Pop_Command_Queue(void)
 // end ZWave_Pop_Command_Queue
 
 /** *****************************************************************************************************************************
+  * @brief  Process Association Report
+  * @param  aucDSKIndex - index into the Node Provisioning List and/or Node Connection List for the DSK/NodeID being processed
+  * @retval None
+  */
+void ZWave_Process_Association_Report(uint8_t aucDSKIndex)
+{
+  LOG("-----------------------  Association Report START -----------------------\r\n");
+  // Invoke the command class handler
+  ZWave_Process_Command_Class(gucDecryptedPlaintext, gucReceivedCiphertextLength);
+  LOG("-----------------------  Association Report  END  -----------------------\r\n");
+}
+// end ZWave_Process_Association_Report
+
+/** *****************************************************************************************************************************
+  * @brief  Process Association Groupings Report
+  * @param  aucDSKIndex - index into the Node Provisioning List and/or Node Connection List for the DSK/NodeID being processed
+  * @retval None
+  */
+void ZWave_Process_Association_Groupings_Report(uint8_t aucDSKIndex)
+{
+  LOG("-----------------------  Association Groupings Report START -----------------------\r\n");
+  // Invoke the command class handler
+  ZWave_Process_Command_Class(gucDecryptedPlaintext, gucReceivedCiphertextLength);
+  LOG("-----------------------  Association Groupings Report  END  -----------------------\r\n");
+}
+// end ZWave_Process_Association_Groupings_Report
+
+/** *****************************************************************************************************************************
   * @brief  Process Battery Report
   * @param  aucDSKIndex - index into the Node Provisioning List and/or Node Connection List for the DSK/NodeID being processed
   * @retval None
@@ -6622,7 +6653,6 @@ void ZWave_Process_Multilevel_Sensor_Report(uint8_t aucDSKIndex)
   lucSensorReadingPrecision = (gucDecryptedPlaintext[3] & SENSOR_MULTILEVEL_REPORT_LEVEL_PRECISION_MASK_V11) >> SENSOR_MULTILEVEL_REPORT_LEVEL_PRECISION_SHIFT_V11;
   lucSensorReadingScale     = (gucDecryptedPlaintext[3] & SENSOR_MULTILEVEL_REPORT_LEVEL_SCALE_MASK_V11) >> SENSOR_MULTILEVEL_REPORT_LEVEL_SCALE_SHIFT_V11;
   lucSensorReadingSize      = (gucDecryptedPlaintext[3] & SENSOR_MULTILEVEL_REPORT_LEVEL_SIZE_MASK_V11);
-  //llSensorValue = (int32_t)Convert_Bytes_uint32(&gucDecryptedPlaintext[4]);
   if (4 ==lucSensorReadingSize)
   {
     llSensorValue = (int32_t)Convert_Bytes_uint32(&gucDecryptedPlaintext[4]);
@@ -6653,7 +6683,16 @@ void ZWave_Process_Multilevel_Sensor_Report(uint8_t aucDSKIndex)
   }
   if (SENSOR_MULTILEVEL_GET_TEMPERATURE_VERSION_1_V11 == gucDecryptedPlaintext[2])
   {
-    LOG("Reading: Zone=%03d \t Timestamp=%d \t type=%02d \t Value=%d \r\n", (10*aucDSKIndex)+1, sUNIXTime,  2, llSensorValue); // Temperature Fahrenheit
+    if (0 == lucSensorReadingScale)
+    {
+      // Celsius
+      LOG("Reading: Zone=%03d \t Timestamp=%d \t type=%02d \t Value=%d \r\n", (10*aucDSKIndex)+1, sUNIXTime,  3, llSensorValue); // Temperature Celsius
+    }
+    else
+    {
+      // Fahrenheit
+      LOG("Reading: Zone=%03d \t Timestamp=%d \t type=%02d \t Value=%d \r\n", (10*aucDSKIndex)+1, sUNIXTime,  2, llSensorValue); // Temperature Fahrenheit
+    }
   }
   if (SENSOR_MULTILEVEL_GET_LUMINANCE_VERSION_1_V11 == gucDecryptedPlaintext[2])
   {
@@ -6689,6 +6728,7 @@ void ZWave_Process_Multilevel_Sensor_Supported_Sensor_Report(uint8_t aucDSKIndex
   {
     if (SENSOR_MULTILEVEL_GET_TEMPERATURE_VERSION_1_V11 == gtNodeConnectionList[aucDSKIndex].SensorTypes[lucSensorTypeIndex])
     {
+      // Get temperature in Fahrenheit
       ZWave_Send_Multilevel_Sensor_Get(guiSourceNodeID, gtNodeConnectionList[aucDSKIndex].SensorTypes[lucSensorTypeIndex], 1);
     }
     else
@@ -6739,11 +6779,11 @@ void ZWave_Process_Wakeup_Notification(uint8_t aucDSKIndex)
     // If any messages to the remote sensor are pending,
     // send them now while the remote sensor is awake
     //
-    if (ZWave_DSK_IsCommandClassSupported(gucProcessingDSK, COMMAND_CLASS_SENSOR_MULTILEVEL_V11))
-    {
-      ZWave_Send_Multilevel_Sensor_Get(guiSourceNodeID, SENSOR_MULTILEVEL_GET_TEMPERATURE_VERSION_1_V11,       1); // Fahrenheit
-      ZWave_Send_Multilevel_Sensor_Get(guiSourceNodeID, SENSOR_MULTILEVEL_GET_RELATIVE_HUMIDITY_VERSION_2_V11, 0);
-    }
+//    if (ZWave_DSK_IsCommandClassSupported(gucProcessingDSK, COMMAND_CLASS_SENSOR_MULTILEVEL_V11))
+//    {
+//      ZWave_Send_Multilevel_Sensor_Get(guiSourceNodeID, SENSOR_MULTILEVEL_GET_TEMPERATURE_VERSION_1_V11,       1); // Fahrenheit
+//      ZWave_Send_Multilevel_Sensor_Get(guiSourceNodeID, SENSOR_MULTILEVEL_GET_RELATIVE_HUMIDITY_VERSION_2_V11, 0);
+//    }
 
     // Request Battery Report if battery poll countdown = 0
     if (0 == gtNodeConnectionList[aucDSKIndex].BatteryPollCountdown)
@@ -8904,7 +8944,7 @@ void ZWave_Rx_CC_31_Sensor_Multilevel_V11(void)
   //LOG("%s: Command class   = 0x%02X \r\n", __FUNCTION__, pgucCCBuffer[0]);
   LOG("%s: - COMMAND_CLASS_SENSOR_MULTILEVEL_V11 \r\n", __FUNCTION__);
 
-  //LOG("%s: Security header = 0x%02X \r\n", __FUNCTION__, pgucCCBuffer[1]);
+  //LOG("%s: Command         = 0x%02X \r\n", __FUNCTION__, pgucCCBuffer[1]);
   switch (pgucCCBuffer[1])
   {
   case SENSOR_MULTILEVEL_SUPPORTED_GET_SENSOR_V11:
@@ -8929,7 +8969,7 @@ void ZWave_Rx_CC_31_Sensor_Multilevel_V11(void)
     LOG("%s: - SENSOR_MULTILEVEL_VERSION_V11 \r\n", __FUNCTION__)
     break;
   default:
-    LOG("%s: - *** WARNING *** Security header UNKNOWN \r\n", __FUNCTION__)
+    LOG("%s: - *** WARNING *** Command UNKNOWN \r\n", __FUNCTION__)
     break;
   }
 
@@ -8991,6 +9031,68 @@ void ZWave_Rx_CC_31_Sensor_Multilevel_V11(void)
 // end ZWave_Rx_CC_31_Sensor_Multilevel_V11
 
 /** *****************************************************************************************************************************
+  * @brief  Command class handler for CC 0x70 COMMAND_CLASS_CONFIGURATION_V4
+  * @param  None
+  * @retval None
+  */
+void ZWave_Rx_CC_70_Configuration_V4(void)
+{
+  // Assume pgucCCBuffer and gucCCBufferLength have already been assigned
+
+  LOG("%s: Command class   = 0x%02X \r\n", __FUNCTION__, pgucCCBuffer[0]);
+  LOG("%s: - COMMAND_CLASS_CONFIGURATION_V4 \r\n", __FUNCTION__);
+
+  LOG("%s: Command         = 0x%02X \r\n", __FUNCTION__, pgucCCBuffer[1]);
+  switch (pgucCCBuffer[1])
+  {
+  case CONFIGURATION_SET_V4:
+    LOG("%s: - CONFIGURATION_SET_V4 \r\n", __FUNCTION__)
+    break;
+  case CONFIGURATION_GET_V4:
+    LOG("%s: - CONFIGURATION_GET_V4 \r\n", __FUNCTION__)
+    break;
+  case CONFIGURATION_REPORT_V4:
+    LOG("%s: - CONFIGURATION_REPORT_V4 \r\n", __FUNCTION__)
+    break;
+  case CONFIGURATION_BULK_SET_V4:
+    LOG("%s: - CONFIGURATION_BULK_SET_V4 \r\n", __FUNCTION__)
+    break;
+  case CONFIGURATION_BULK_GET_V4:
+    LOG("%s: - CONFIGURATION_BULK_GET_V4 \r\n", __FUNCTION__)
+    break;
+  case CONFIGURATION_BULK_REPORT_V4:
+    LOG("%s: - CONFIGURATION_BULK_REPORT_V4 \r\n", __FUNCTION__)
+    break;
+  case CONFIGURATION_NAME_GET_V4:
+    LOG("%s: - CONFIGURATION_NAME_GET_V4 \r\n", __FUNCTION__)
+    break;
+  case CONFIGURATION_NAME_REPORT_V4:
+    LOG("%s: - CONFIGURATION_NAME_REPORT_V4 \r\n", __FUNCTION__)
+    break;
+  case CONFIGURATION_INFO_GET_V4:
+    LOG("%s: - CONFIGURATION_INFO_GET_V4 \r\n", __FUNCTION__)
+    break;
+  case CONFIGURATION_INFO_REPORT_V4:
+    LOG("%s: - CONFIGURATION_INFO_REPORT_V4 \r\n", __FUNCTION__)
+    break;
+  case CONFIGURATION_PROPERTIES_GET_V4:
+    LOG("%s: - CONFIGURATION_PROPERTIES_GET_V4 \r\n", __FUNCTION__)
+    break;
+  case CONFIGURATION_PROPERTIES_REPORT_V4:
+    LOG("%s: - CONFIGURATION_PROPERTIES_REPORT_V4 \r\n", __FUNCTION__)
+    break;
+  case CONFIGURATION_DEFAULT_RESET_V4:
+    LOG("%s: - CONFIGURATION_DEFAULT_RESET_V4 \r\n", __FUNCTION__)
+    break;
+  default:
+    LOG("%s: - *** WARNING *** Command UNKNOWN \r\n", __FUNCTION__)
+    break;
+  }
+
+}
+// end ZWave_Rx_CC_70_Configuration_V4
+
+/** *****************************************************************************************************************************
   * @brief  Command class handler for CC 0x80 COMMAND_CLASS_BATTERY_V3
   * @param  None
   * @retval None
@@ -9002,7 +9104,7 @@ void ZWave_Rx_CC_80_Battery_V3(void)
   LOG("%s: Command class   = 0x%02X \r\n", __FUNCTION__, pgucCCBuffer[0]);
   LOG("%s: - COMMAND_CLASS_BATTERY_V3 \r\n", __FUNCTION__);
 
-  LOG("%s: Security header = 0x%02X \r\n", __FUNCTION__, pgucCCBuffer[1]);
+  LOG("%s: Command         = 0x%02X \r\n", __FUNCTION__, pgucCCBuffer[1]);
   switch (pgucCCBuffer[1])
   {
   case BATTERY_GET_V3:
@@ -9018,7 +9120,7 @@ void ZWave_Rx_CC_80_Battery_V3(void)
     LOG("%s: - BATTERY_HEALTH_REPORT_V3 \r\n", __FUNCTION__)
     break;
   default:
-    LOG("%s: - *** WARNING *** Security header UNKNOWN \r\n", __FUNCTION__)
+    LOG("%s: - *** WARNING *** Command UNKNOWN \r\n", __FUNCTION__)
     break;
   }
 
@@ -9044,7 +9146,7 @@ void ZWave_Rx_CC_84_Wake_Up_V3(void)
   LOG("%s: Command class   = 0x%02X \r\n", __FUNCTION__, pgucCCBuffer[0]);
   LOG("%s: - COMMAND_CLASS_WAKE_UP_V3 \r\n", __FUNCTION__);
 
-  LOG("%s: Security header = 0x%02X \r\n", __FUNCTION__, pgucCCBuffer[1]);
+  LOG("%s: Command         = 0x%02X \r\n", __FUNCTION__, pgucCCBuffer[1]);
   switch (pgucCCBuffer[1])
   {
   case WAKE_UP_INTERVAL_SET_V3:
@@ -9069,7 +9171,7 @@ void ZWave_Rx_CC_84_Wake_Up_V3(void)
     LOG("%s: - WAKE_UP_INTERVAL_CAPABILITIES_REPORT_V3 \r\n", __FUNCTION__)
     break;
   default:
-    LOG("%s: - *** WARNING *** Security header UNKNOWN \r\n", __FUNCTION__)
+    LOG("%s: - *** WARNING *** Command UNKNOWN \r\n", __FUNCTION__)
     break;
   }
 
@@ -9124,6 +9226,100 @@ void ZWave_Rx_CC_84_Wake_Up_V3(void)
 
 }
 // end ZWave_Rx_CC_84_Wake_Up_V3
+
+/** *****************************************************************************************************************************
+  * @brief  Command class handler for CC 0x85 COMMAND_CLASS_ASSOCIATION_V4
+  * @param  None
+  * @retval None
+  */
+void ZWave_Rx_CC_85_Association_V4(void)
+{
+  // Assume pgucCCBuffer and gucCCBufferLength have already been assigned
+
+  LOG("%s: Command class   = 0x%02X \r\n", __FUNCTION__, pgucCCBuffer[0]);
+  LOG("%s: - COMMAND_CLASS_ASSOCIATION_V4 \r\n", __FUNCTION__);
+
+  LOG("%s: Command         = 0x%02X \r\n", __FUNCTION__, pgucCCBuffer[1]);
+  switch (pgucCCBuffer[1])
+  {
+  case ASSOCIATION_SET_V4:
+    LOG("%s: - ASSOCIATION_SET_V4 \r\n", __FUNCTION__)
+    break;
+  case ASSOCIATION_GET_V4:
+    LOG("%s: - ASSOCIATION_GET_V4 \r\n", __FUNCTION__)
+    break;
+  case ASSOCIATION_REPORT_V4:
+    LOG("%s: - ASSOCIATION_REPORT_V4 \r\n", __FUNCTION__)
+    break;
+  case ASSOCIATION_REMOVE_V4:
+    LOG("%s: - ASSOCIATION_REMOVE_V4 \r\n", __FUNCTION__)
+    break;
+  case ASSOCIATION_GROUPINGS_GET_V4:
+    LOG("%s: - ASSOCIATION_GROUPINGS_GET_V4 \r\n", __FUNCTION__)
+    break;
+  case ASSOCIATION_GROUPINGS_REPORT_V4:
+    LOG("%s: - ASSOCIATION_GROUPINGS_REPORT_V4 \r\n", __FUNCTION__)
+    break;
+  case ASSOCIATION_SPECIFIC_GROUP_GET_V4:
+    LOG("%s: - ASSOCIATION_SPECIFIC_GROUP_GET_V4 \r\n", __FUNCTION__)
+    break;
+  case ASSOCIATION_SPECIFIC_GROUP_REPORT_V4:
+    LOG("%s: - ASSOCIATION_SPECIFIC_GROUP_REPORT_V4 \r\n", __FUNCTION__)
+    break;
+  default:
+    LOG("%s: - *** WARNING *** Command UNKNOWN \r\n", __FUNCTION__)
+    break;
+  }
+
+  //  ------------------- ASSOCIATION_SET_V4 -----------------------------------------
+  if (ASSOCIATION_SET_V4             == pgucCCBuffer[1])
+  {
+    LOG("%s: Grouping id     = 0x%02X \r\n", __FUNCTION__, pgucCCBuffer[2]);
+
+    if (gucCCBufferLength > 3)
+    {
+      LOG("%s: ------------------ NodeIDs START ------------------ \r\n", __FUNCTION__);
+      PrintBytes(&pgucCCBuffer[3], gucCCBufferLength - 3, false, 0);
+      LOG("%s: ------------------ NodeIDs  END  ------------------ \r\n", __FUNCTION__);
+    }
+    else
+    {
+      LOG("%s: *** WARNING *** no NodeIDs present \r\n", __FUNCTION__);
+    }
+  }
+
+  //  ------------------- ASSOCIATION_GET_V4 -----------------------------------------
+  if (ASSOCIATION_GET_V4             == pgucCCBuffer[1])
+  {
+    LOG("%s: Grouping id     = 0x%02X \r\n", __FUNCTION__, pgucCCBuffer[2]);
+  }
+
+  //  ------------------- ASSOCIATION_REPORT_V4 -----------------------------------------
+  if (ASSOCIATION_REPORT_V4             == pgucCCBuffer[1])
+  {
+    LOG("%s: Grouping id     = 0x%02X \r\n", __FUNCTION__, pgucCCBuffer[2]);
+    LOG("%s: Max nodes count = 0x%02X \r\n", __FUNCTION__, pgucCCBuffer[3]);
+    LOG("%s: Reports count   = 0x%02X \r\n", __FUNCTION__, pgucCCBuffer[4]);
+    if (gucCCBufferLength > 5)
+    {
+      LOG("%s: ------------------ NodeIDs START ------------------ \r\n", __FUNCTION__);
+      PrintBytes(&pgucCCBuffer[5], gucCCBufferLength - 5, false, 0);
+      LOG("%s: ------------------ NodeIDs  END  ------------------ \r\n", __FUNCTION__);
+    }
+    else
+    {
+      LOG("%s: *** WARNING *** no NodeIDs present \r\n", __FUNCTION__);
+    }
+  }
+
+  //  ------------------- ASSOCIATION_GROUPINGS_REPORT_V4 -----------------------------------------
+  if (ASSOCIATION_GROUPINGS_REPORT_V4             == pgucCCBuffer[1])
+  {
+    LOG("%s: Supported groupings = 0x%02X \r\n", __FUNCTION__, pgucCCBuffer[2]);
+  }
+
+}
+// end ZWave_Rx_CC_85_Association_V4
 
 /** *****************************************************************************************************************************
   * @brief  Command class handler for CC 0x9F COMMAND_CLASS_SECURITY_2_V2
@@ -10265,6 +10461,120 @@ uint8_t ZWave_Scan_ProvisioningList_For_NWIHomeID(uint32_t aulNWIHomeID)
 #if ENABLE_ZWAVE_CONTROLLER_HOST
 
 /** *****************************************************************************************************************************
+  * @brief  Prepare and send Association Get
+  * @param  uint16_t auiNodeID - 2-byte NodeID to search in provisioning list
+  * @retval None
+  */
+void ZWave_Send_Association_Get(uint16_t auiNodeID)
+{
+  uint8_t lucAssociationGet[3];
+  uint8_t lucDSKIndex;
+
+  lucDSKIndex = ZWave_Scan_ProvisioningList_For_NodeID(auiNodeID);
+  if (lucDSKIndex >= NODE_PROVISIONING_LIST_COUNT )
+  {
+    LOG("%s: *** ERROR *** invalid DSK index \r\n", __FUNCTION__);
+  }
+  else
+  {
+    //LOG("%s: NodeID 0x%04X \t DSK %d \r\n", __FUNCTION__, auiNodeID, lucDSKIndex);
+
+    // Enqueue encrypted Association Get
+    LOG("%s: Enqueue encrypted Association Get \r\n", __FUNCTION__);
+
+    // (Prep the Association Get)
+    lucAssociationGet[0] = COMMAND_CLASS_ASSOCIATION_V4;
+    lucAssociationGet[1] = ASSOCIATION_GET_V4;
+    lucAssociationGet[2] = 0x01; // Lifeline
+    LOG("-----------------------  Association Get START -----------------------\r\n");
+    // Invoke the command class handler
+    ZWave_Process_Command_Class(lucAssociationGet, sizeof(lucAssociationGet));
+    LOG("-----------------------  Association Get  END  -----------------------\r\n");
+
+
+    ZWave_TxQ_Enqueue(auiNodeID, lucAssociationGet, sizeof(lucAssociationGet), COMMAND_CLASS_ASSOCIATION_V4, ASSOCIATION_REPORT_V4);
+  }
+
+}
+// end ZWave_Send_Association_Get
+
+/** *****************************************************************************************************************************
+  * @brief  Prepare and send Association Groupings Get
+  * @param  uint16_t auiNodeID - 2-byte NodeID to search in provisioning list
+  * @retval None
+  */
+void ZWave_Send_Association_Groupings_Get(uint16_t auiNodeID)
+{
+  uint8_t lucAssociationGroupingsGet[2];
+  uint8_t lucDSKIndex;
+
+  lucDSKIndex = ZWave_Scan_ProvisioningList_For_NodeID(auiNodeID);
+  if (lucDSKIndex >= NODE_PROVISIONING_LIST_COUNT )
+  {
+    LOG("%s: *** ERROR *** invalid DSK index \r\n", __FUNCTION__);
+  }
+  else
+  {
+    //LOG("%s: NodeID 0x%04X \t DSK %d \r\n", __FUNCTION__, auiNodeID, lucDSKIndex);
+
+    // Enqueue encrypted Association Groupings Get
+    LOG("%s: Enqueue encrypted Association Groupings Get \r\n", __FUNCTION__);
+
+    // (Prep the Association Groupings Get)
+    lucAssociationGroupingsGet[0] = COMMAND_CLASS_ASSOCIATION_V4;
+    lucAssociationGroupingsGet[1] = ASSOCIATION_GROUPINGS_GET_V4;
+    LOG("-----------------------  Association Groupings Get START -----------------------\r\n");
+    // Invoke the command class handler
+    ZWave_Process_Command_Class(lucAssociationGroupingsGet, sizeof(lucAssociationGroupingsGet));
+    LOG("-----------------------  Association Groupings Get  END  -----------------------\r\n");
+
+
+    ZWave_TxQ_Enqueue(auiNodeID, lucAssociationGroupingsGet, sizeof(lucAssociationGroupingsGet), COMMAND_CLASS_ASSOCIATION_V4, ASSOCIATION_GROUPINGS_REPORT_V4);
+  }
+
+}
+// end ZWave_Send_Association_Groupings_Get
+
+/** *****************************************************************************************************************************
+  * @brief  Prepare and send Association Set
+  * @param  uint16_t auiNodeID - 2-byte NodeID to search in provisioning list
+  * @retval None
+  */
+void ZWave_Send_Association_Set(uint16_t auiNodeID)
+{
+  uint8_t lucAssociationSet[4];
+  uint8_t lucDSKIndex;
+
+  lucDSKIndex = ZWave_Scan_ProvisioningList_For_NodeID(auiNodeID);
+  if (lucDSKIndex >= NODE_PROVISIONING_LIST_COUNT )
+  {
+    LOG("%s: *** ERROR *** invalid DSK index \r\n", __FUNCTION__);
+  }
+  else
+  {
+    //LOG("%s: NodeID 0x%04X \t DSK %d \r\n", __FUNCTION__, auiNodeID, lucDSKIndex);
+
+    // Enqueue encrypted Association Set
+    LOG("%s: Enqueue encrypted Association Set \r\n", __FUNCTION__);
+
+    // (Prep the Association Set)
+    lucAssociationSet[0] = COMMAND_CLASS_ASSOCIATION_V4;
+    lucAssociationSet[1] = ASSOCIATION_SET_V4;
+    lucAssociationSet[2] = 0x01; // Grouping identifier; Lifeline
+    lucAssociationSet[3] = (uint8_t)guiZWaveNodeID; // ZWave Sentinel controller's NodeID
+    LOG("-----------------------  Association Set START -----------------------\r\n");
+    // Invoke the command class handler
+    ZWave_Process_Command_Class(lucAssociationSet, sizeof(lucAssociationSet));
+    LOG("-----------------------  Association Set  END  -----------------------\r\n");
+
+
+    ZWave_TxQ_Enqueue(auiNodeID, lucAssociationSet, sizeof(lucAssociationSet), 0, 0); // no response/report expected
+  }
+
+}
+// end ZWave_Send_Association_Set
+
+/** *****************************************************************************************************************************
   * @brief  Prepare and send Battery Get
   * @param  uint16_t auiNodeID - 2-byte NodeID to search in provisioning list
   * @retval None
@@ -10300,6 +10610,113 @@ void ZWave_Send_Battery_Get(uint16_t auiNodeID)
 
 }
 // end ZWave_Send_Battery_Get
+
+
+/** *****************************************************************************************************************************
+  * @brief  Prepare and send Configuration Default Reset
+  * @param  uint16_t auiNodeID - 2-byte NodeID to search in provisioning list
+  * @retval None
+  */
+void ZWave_Send_Configuration_Default_Reset(uint16_t auiNodeID)
+{
+  uint8_t lucConfiguration_Default_Reset[2];
+  uint8_t lucDSKIndex;
+
+  lucDSKIndex = ZWave_Scan_ProvisioningList_For_NodeID(auiNodeID);
+  if (lucDSKIndex >= NODE_PROVISIONING_LIST_COUNT )
+  {
+    LOG("%s: *** ERROR *** invalid DSK index \r\n", __FUNCTION__);
+  }
+  else
+  {
+    //LOG("%s: NodeID 0x%04X \t DSK %d \r\n", __FUNCTION__, auiNodeID, lucDSKIndex);
+
+    // Enqueue encrypted Configuration Default Reset
+    LOG("%s: Enqueue encrypted Configuration Default Reset \r\n", __FUNCTION__);
+
+    // (Prep the Configuration Default Reset)
+    lucConfiguration_Default_Reset[0] = COMMAND_CLASS_CONFIGURATION_V4;
+    lucConfiguration_Default_Reset[1] = CONFIGURATION_DEFAULT_RESET_V4;
+    LOG("-----------------------  Configuration Default Reset START -----------------------\r\n");
+    // Invoke the command class handler
+    ZWave_Process_Command_Class(lucConfiguration_Default_Reset, sizeof(lucConfiguration_Default_Reset));
+    LOG("-----------------------  Configuration Default Reset  END  -----------------------\r\n");
+
+
+    ZWave_TxQ_Enqueue(auiNodeID, lucConfiguration_Default_Reset, sizeof(lucConfiguration_Default_Reset), 0, 0);
+  }
+
+}
+// end ZWave_Send_Configuration_Default_Reset
+
+/** *****************************************************************************************************************************
+  * @brief  Prepare and send Configuration Set
+  * @param  uint16_t auiNodeID - 2-byte NodeID to search in provisioning list
+  * @param  uint8_t aucParameterNumber - configuration parameter number (end node specific; refer to sensor documentation)
+  * @param  uint8_t aucIsReset - TRUE if resetting parameter to default; FALSE otherwise
+  * @param  uint8_t aucSize - value size: 1=1 byte; 2=2 bytes; 4=4 bytes
+  * @param  int32_t alValue - parameter value; MUST correspond to aucSize
+  * @retval None
+  */
+void ZWave_Send_Configuration_Set(uint16_t auiNodeID, uint8_t aucParameterNumber, uint8_t aucIsReset, uint8_t aucSize, int32_t alValue)
+{
+  uint8_t lucConfigurationSet[8];
+  uint8_t lucDSKIndex;
+
+  lucDSKIndex = ZWave_Scan_ProvisioningList_For_NodeID(auiNodeID);
+  if (lucDSKIndex >= NODE_PROVISIONING_LIST_COUNT )
+  {
+    LOG("%s: *** ERROR *** invalid DSK index \r\n", __FUNCTION__);
+  }
+  else
+  {
+    //LOG("%s: NodeID 0x%04X \t DSK %d \r\n", __FUNCTION__, auiNodeID, lucDSKIndex);
+
+    // Enqueue encrypted Configuration Set
+    LOG("%s: Enqueue encrypted Configuration Set \r\n", __FUNCTION__);
+
+    // (Prep the Configuration Set)
+    lucConfigurationSet[0] = COMMAND_CLASS_CONFIGURATION_V4;
+    lucConfigurationSet[1] = CONFIGURATION_SET_V4;
+    lucConfigurationSet[2] = aucParameterNumber;
+    switch (aucSize)
+    {
+    case 1:
+      lucConfigurationSet[3] = aucSize;
+      lucConfigurationSet[4] = (uint8_t)(alValue & 0xFF);
+      break;
+    case 2:
+      lucConfigurationSet[3] = aucSize;
+      lucConfigurationSet[4] = (uint8_t)((alValue & 0xFF00) >> 8);
+      lucConfigurationSet[5] = (uint8_t)((alValue & 0xFF)       );
+      break;
+    case 4:
+      lucConfigurationSet[3] = aucSize;
+      lucConfigurationSet[4] = (uint8_t)((alValue & 0xFF000000) >> 24);
+      lucConfigurationSet[5] = (uint8_t)((alValue &   0xFF0000) >> 16);
+      lucConfigurationSet[6] = (uint8_t)((alValue &     0xFF00) >>  8);
+      lucConfigurationSet[7] = (uint8_t)((alValue &       0xFF)      );
+      break;
+    default:
+      lucConfigurationSet[3] = 0;
+      LOG("%s: *** WARNING *** aucSize = %d is INVALID \r\n", __FUNCTION__, aucSize);
+      break;
+    }
+    if (aucIsReset)
+    {
+      lucConfigurationSet[3] |= CONFIGURATION_SET_LEVEL_DEFAULT_BIT_MASK_V4;
+    }
+    LOG("-----------------------  Configuration Set START -----------------------\r\n");
+    // Invoke the command class handler
+    ZWave_Process_Command_Class(lucConfigurationSet, 4 + (lucConfigurationSet[3] & CONFIGURATION_SET_LEVEL_SIZE_MASK_V4));
+    LOG("-----------------------  Configuration Set  END  -----------------------\r\n");
+
+
+    ZWave_TxQ_Enqueue(auiNodeID, lucConfigurationSet, 4 + (lucConfigurationSet[3] & CONFIGURATION_SET_LEVEL_SIZE_MASK_V4), 0, 0);
+  }
+
+}
+// end ZWave_Send_Configuration_Set
 
 /** *****************************************************************************************************************************
   * @brief  Prepare and send encrypted data to an end node, using temporary key and SPAN
@@ -13604,8 +14021,10 @@ void ZWaveTask(void *argument)
   // Also fill in the entries for supported command class handler routines
   gtZWave_CC_Handler[COMMAND_CLASS_SWITCH_MULTILEVEL_V4]          = ZWave_Rx_CC_26_Switch_Multilevel_V4;
   gtZWave_CC_Handler[COMMAND_CLASS_SENSOR_MULTILEVEL_V11]         = ZWave_Rx_CC_31_Sensor_Multilevel_V11;
+  gtZWave_CC_Handler[COMMAND_CLASS_CONFIGURATION_V4]              = ZWave_Rx_CC_70_Configuration_V4;
   gtZWave_CC_Handler[COMMAND_CLASS_BATTERY_V3]                    = ZWave_Rx_CC_80_Battery_V3;
   gtZWave_CC_Handler[COMMAND_CLASS_WAKE_UP_V3]                    = ZWave_Rx_CC_84_Wake_Up_V3;
+  gtZWave_CC_Handler[COMMAND_CLASS_ASSOCIATION_V4]                = ZWave_Rx_CC_85_Association_V4;
   gtZWave_CC_Handler[COMMAND_CLASS_SECURITY_2_V2]                 = ZWave_Rx_CC_9F_Security_2_V2;
   // Here's a handy template when implementing command class handlers in the future
   //gtZWave_CC_Handler[xxxxxxxxxxxxxxxxxx] = xxxxxxxxxxxxxxxxx;
@@ -13973,6 +14392,11 @@ void ZWaveTask(void *argument)
           ZWave_Send_Wakeup_Interval_Get(gtNodeProvisioningList[gucProcessingDSK].NodeID);
           ZWave_Send_Multilevel_Sensor_Get_Supported_Sensor(gtNodeProvisioningList[gucProcessingDSK].NodeID);
           ZWave_Send_Battery_Get(gtNodeProvisioningList[gucProcessingDSK].NodeID);
+          ZWave_Send_Association_Groupings_Get(gtNodeProvisioningList[gucProcessingDSK].NodeID);
+          ZWave_Send_Association_Set(gtNodeProvisioningList[gucProcessingDSK].NodeID); // establish Lifeline to controller
+          ZWave_Send_Association_Get(gtNodeProvisioningList[gucProcessingDSK].NodeID); // verify lifeline to controller
+          ZWave_Send_Configuration_Default_Reset(gtNodeProvisioningList[gucProcessingDSK].NodeID); // reset configurations to defaults
+          ZWave_Send_Configuration_Set(gtNodeProvisioningList[gucProcessingDSK].NodeID, 3, FALSE, 4, 60); // unsolicited reports 60 second period
 
           // Initialize countdown to next battery poll
           gtNodeConnectionList[gucProcessingDSK].BatteryPollCountdown = NODE_BATTERY_POLL_INTERVAL_SECONDS;
@@ -14010,6 +14434,11 @@ void ZWaveTask(void *argument)
             ZWave_Send_Multilevel_Sensor_Get_Supported_Sensor(gtNodeProvisioningList[gucProcessingDSK].NodeID);
           }
           ZWave_Send_Battery_Get(gtNodeProvisioningList[gucProcessingDSK].NodeID);
+          ZWave_Send_Association_Groupings_Get(gtNodeProvisioningList[gucProcessingDSK].NodeID);
+          ZWave_Send_Association_Set(gtNodeProvisioningList[gucProcessingDSK].NodeID); // establish Lifeline to controller
+          ZWave_Send_Association_Get(gtNodeProvisioningList[gucProcessingDSK].NodeID); // verify lifeline to controller
+          ZWave_Send_Configuration_Default_Reset(gtNodeProvisioningList[gucProcessingDSK].NodeID); // reset configurations to defaults
+          ZWave_Send_Configuration_Set(gtNodeProvisioningList[gucProcessingDSK].NodeID, 4, FALSE, 2, 60); // unsolicited reports 60 second period
 
           // Initialize countdown to next battery poll
           gtNodeConnectionList[gucProcessingDSK].BatteryPollCountdown = NODE_BATTERY_POLL_INTERVAL_SECONDS;
@@ -14180,6 +14609,22 @@ void ZWaveTask(void *argument)
                     BATTERY_REPORT  == gucDecryptedPlaintext[1]     )
           {
             ZWave_Process_Battery_Report(lucDSKIndex);
+          }
+          /////////////////////////////////////////////////////////////////////
+          // Association Groupings Report
+          /////////////////////////////////////////////////////////////////////
+          else if (COMMAND_CLASS_ASSOCIATION_V4 == gucDecryptedPlaintext[0] &&
+              ASSOCIATION_GROUPINGS_REPORT_V4  == gucDecryptedPlaintext[1]     )
+          {
+            ZWave_Process_Association_Groupings_Report(lucDSKIndex);
+          }
+          /////////////////////////////////////////////////////////////////////
+          // Association Report
+          /////////////////////////////////////////////////////////////////////
+          else if (COMMAND_CLASS_ASSOCIATION_V4 == gucDecryptedPlaintext[0] &&
+              ASSOCIATION_REPORT_V4  == gucDecryptedPlaintext[1]     )
+          {
+            ZWave_Process_Association_Report(lucDSKIndex);
           }
           /////////////////////////////////////////////////////////////////////
           // Unsupported - just display the plaintext bytes

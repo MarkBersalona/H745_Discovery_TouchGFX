@@ -405,14 +405,15 @@ typedef struct {
 #define S2_MAX_PLAINTEXT_LENGTH  (50)    // 80-byte tx buffer - 22 (header + SPAN ext) - 8 (tag)
 #define S2_RESEND_WINDOW_MS      (3000)  // a Nonce Report later than this isn't tied to our send
 
-#define NODE_TXQ_DEPTH          (10)
+#define NODE_TXQ_DEPTH          (20)
 #define NODE_TXQ_REPORT_TMO_MS  (S2_RESEND_WINDOW_MS + 4000)   // must exceed S2_RESEND_WINDOW_MS (SOS + resend round trip)
 #define NODE_TXQ_RETRIES        (2)
 #define NODE_TXQ_SOS_GRACE_MS   (500)
 
 #define NODE_BATTERY_POLL_INTERVAL_SECONDS (60*60)
-#define NODE_WAKEUP_INTERVAL_SECONDS (60)
+//// TEST MAB 2026.12.07 #define NODE_WAKEUP_INTERVAL_SECONDS (60)
 //// TEST MAB 2026.11.09 #define NODE_WAKEUP_INTERVAL_SECONDS (20)
+#define NODE_WAKEUP_INTERVAL_SECONDS (10*60)
 
 typedef enum { TXQ_IDLE, TXQ_WAIT_TX_DONE, TXQ_WAIT_REPORT, TXQ_WAIT_SOS } txq_state_t;
 
